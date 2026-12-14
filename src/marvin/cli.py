@@ -205,8 +205,9 @@ def main():
 def _chat_with_tools(client, conversation, ctx, gen_params, status_bar):
     """Send a message to the model, handling tool calls in a loop."""
     tools = TOOL_DEFINITIONS if ctx.get("tools_supported", True) else None
+    max_rounds = 10
 
-    while True:
+    for _round in range(max_rounds):
         try:
             chunks = client.chat(
                 model=ctx["model"],
@@ -238,7 +239,8 @@ def _chat_with_tools(client, conversation, ctx, gen_params, status_bar):
 
         if not tool_calls:
             # No tool calls — final response
-            conversation.add_assistant(full_text)
+            if full_text:
+                conversation.add_assistant(full_text)
             status_bar.message_count = conversation.message_count
             return
 

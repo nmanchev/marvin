@@ -35,8 +35,7 @@ class OllamaClient:
         if options:
             payload["options"] = options
 
-        if think:
-            payload["think"] = True
+        payload["think"] = think
 
         if tools:
             payload["tools"] = tools

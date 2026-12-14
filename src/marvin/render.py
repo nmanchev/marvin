@@ -48,7 +48,12 @@ def stream_and_render(chunks) -> tuple[str, dict, list]:
         if chunk.get("done"):
             metadata = chunk
 
-    sys.stdout.write("\n")
+    # Clear thinking indicator if it was never cleared by a text token
+    if was_thinking:
+        sys.stdout.write("\r\033[K")
+
+    if full_text:
+        sys.stdout.write("\n")
 
     return full_text, metadata, tool_calls
 
