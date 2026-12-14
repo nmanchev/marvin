@@ -15,17 +15,16 @@ from marvin.render import (
     print_info, print_warning, print_error, print_success,
 )
 from marvin.status import StatusBar
+from marvin.tools import TOOL_DEFINITIONS, execute_tool
 
 console = Console()
 
-LOGO = r"""
-[bold cyan]███╗   ███╗ █████╗ ██████╗ ██╗   ██╗██╗███╗   ██╗
+LOGO = r"""███╗   ███╗ █████╗ ██████╗ ██╗   ██╗██╗███╗   ██╗
 ████╗ ████║██╔══██╗██╔══██╗██║   ██║██║████╗  ██║
 ██╔████╔██║███████║██████╔╝██║   ██║██║██╔██╗ ██║
 ██║╚██╔╝██║██╔══██║██╔══██╗╚██╗ ██╔╝██║██║╚██╗██║
 ██║ ╚═╝ ██║██║  ██║██║  ██║ ╚████╔╝ ██║██║ ╚████║
-╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚═╝╚═╝  ╚═══╝[/bold cyan]
-"""
+╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚═╝╚═╝  ╚═══╝"""
 
 
 def select_model(client: OllamaClient) -> str | None:
@@ -70,8 +69,8 @@ def select_model(client: OllamaClient) -> str | None:
 
 
 def main():
-    console.print(LOGO)
-    console.print(f"[dim]v{__version__}[/dim]\n")
+    console.print(LOGO, style="bold cyan", highlight=False)
+    console.print(f"v{__version__}\n", style="dim", highlight=False)
 
     # Init client
     client = OllamaClient()
@@ -93,11 +92,11 @@ def main():
             if k not in NON_OPTION_KEYS and v is not None
         }}
         marv_loaded = True
-        console.print("[green]  MARV.md loaded[/green]")
+        print_success("  MARV.md loaded")
     else:
-        console.print(
-            "[yellow]  No MARV.md found. "
-            "Use /marv create to set up a persona.[/yellow]"
+        print_warning(
+            "  No MARV.md found. "
+            "Use /marv create to set up a persona."
         )
 
     # Load NOTES.md
@@ -105,11 +104,11 @@ def main():
     notes_loaded = False
     if notes:
         notes_loaded = True
-        console.print("[green]  NOTES.md loaded[/green]")
+        print_success("  NOTES.md loaded")
     else:
-        console.print(
-            "[yellow]  No NOTES.md found. "
-            "Use /notes create to start tracking work.[/yellow]"
+        print_warning(
+            "  No NOTES.md found. "
+            "Use /notes create to start tracking work."
         )
 
     # Select model if not configured
@@ -121,8 +120,8 @@ def main():
         if marv_loaded:
             save_marv_field("model", model)
 
-    console.print(f"\n[dim]Model: {model}[/dim]")
-    console.print("[dim]Type /help for commands, Ctrl+D to quit[/dim]\n")
+    print_info(f"\nModel: {model}")
+    print_info("Type /help for commands, Ctrl+D to quit\n")
 
     # Init conversation and status bar
     conversation = Conversation(system_prompt=system_prompt, notes=notes)
@@ -193,26 +192,74 @@ def main():
 
         try:
             console.print()
-            chunks = client.chat(
-                model=ctx["model"],
-                messages=conversation.get_messages(),
-                think=ctx["thinking"],
-                **gen_params,
-            )
-            full_text, metadata = stream_and_render(chunks)
-            conversation.add_assistant(full_text)
-            status_bar.message_count = conversation.message_count
-
-            if metadata.get("eval_count"):
-                status_bar.eval_count = metadata["eval_count"]
-
+            _chat_with_tools(client, conversation, ctx, gen_params, status_bar)
             console.print()
         except OllamaError as e:
             print_error(str(e))
             # Remove the user message we just added since it failed
             conversation._messages.pop()
         except KeyboardInterrupt:
-            console.print("\n[dim](interrupted)[/dim]\n")
+            console.print("\n(interrupted)\n", style="dim", highlight=False)
+
+
+def _chat_with_tools(client, conversation, ctx, gen_params, status_bar):
+    """Send a message to the model, handling tool calls in a loop."""
+    tools = TOOL_DEFINITIONS if ctx.get("tools_supported", True) else None
+
+    while True:
+        try:
+            chunks = client.chat(
+                model=ctx["model"],
+                messages=conversation.get_messages(),
+                think=ctx["thinking"],
+                tools=tools,
+                **gen_params,
+            )
+            full_text, metadata, tool_calls = stream_and_render(chunks)
+        except OllamaError as e:
+            if "does not support tools" in str(e) and tools:
+                # Model doesn't support tools — retry without them
+                ctx["tools_supported"] = False
+                ctx["status_bar"].tools = False
+                tools = None
+                print_warning("Model does not support tools — running without them.")
+                chunks = client.chat(
+                    model=ctx["model"],
+                    messages=conversation.get_messages(),
+                    think=ctx["thinking"],
+                    **gen_params,
+                )
+                full_text, metadata, tool_calls = stream_and_render(chunks)
+            else:
+                raise
+
+        if metadata.get("eval_count"):
+            status_bar.eval_count = metadata["eval_count"]
+
+        if not tool_calls:
+            # No tool calls — final response
+            conversation.add_assistant(full_text)
+            status_bar.message_count = conversation.message_count
+            return
+
+        # Model wants to call tools — add its response then execute each tool
+        conversation._messages.append({
+            "role": "assistant",
+            "tool_calls": tool_calls,
+        })
+
+        for tc in tool_calls:
+            fn = tc.get("function", {})
+            name = fn.get("name", "unknown")
+            args = fn.get("arguments", {})
+            console.print(f"  tool: {name}({args})", style="dim", highlight=False)
+            result = execute_tool(name, args)
+            conversation._messages.append({
+                "role": "tool",
+                "content": result,
+            })
+
+        # Loop back to let the model respond with the tool results
 
 
 def _handle_notes_update(prompt: str, ctx: dict):
@@ -245,14 +292,14 @@ def _handle_notes_update(prompt: str, ctx: dict):
         # Show diff
         diff = generate_diff(old_content, new_content)
         console.print()
-        console.print("[bold]Changes:[/bold]")
+        console.print("Changes:", style="bold", highlight=False)
         for line in diff.split("\n"):
             if line.startswith("+"):
-                console.print(f"[green]{line}[/green]")
+                console.print(line, style="green", highlight=False)
             elif line.startswith("-"):
-                console.print(f"[red]{line}[/red]")
+                console.print(line, style="red", highlight=False)
             else:
-                console.print(f"[dim]{line}[/dim]")
+                console.print(line, style="dim", highlight=False)
 
         save_notes(new_content)
         print_success(f"\nNOTES.md updated.")

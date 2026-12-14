@@ -2,18 +2,19 @@
 
 A local AI chat assistant for your terminal, powered by [Ollama](https://ollama.com). Inspired by the developer experience of tools like Claude Code, but running entirely on your machine.
 
-Marvin gives you a clean, interactive REPL with streaming markdown rendering, per-project persona configuration, and persistent project notes — all backed by whatever models you have in Ollama.
+Marvin gives you a clean, interactive REPL with streaming markdown rendering, per-project persona configuration, persistent project notes, and tool use — all backed by whatever models you have in Ollama.
 
 ![Marvin screenshot](screenshot.png)
 
 ## Features
 
+- **Tool use** — models that support function calling can search the web, read/write files, list directories, and find files
 - **Streaming markdown** — responses render live in your terminal via Rich
 - **Per-project personas** — drop a `MARV.md` in any directory to shape the assistant's personality, role, and style
 - **Project notes** — `NOTES.md` tracks decisions, context, and session history; auto-summarise with `/notes update`
 - **Thinking mode** — toggle reasoning on/off with `/think` or set it in `MARV.md` frontmatter (for models that support it)
 - **Model switching** — list and swap Ollama models on the fly with `/model`
-- **Status bar** — persistent toolbar showing model, thinking state, context files, and token counts
+- **Status bar** — persistent toolbar showing model, thinking state, tools support, context files, and token counts
 - **Multiline input** — Alt+Enter for newlines, Enter to send
 - **Fully local** — no API keys, no cloud, no telemetry
 
@@ -30,24 +31,36 @@ Marvin gives you a clean, interactive REPL with streaming markdown rendering, pe
 git clone https://github.com/nmanchev/marvin.git
 cd marvin
 
-# Install with uv (recommended)
-uv sync
+# Install globally with uv (recommended — works from any directory)
+uv tool install -e .
 
 # Or with pip
-pip install .
+pip install -e .
 ```
 
 ## Usage
 
 ```bash
-# Run from the project directory
-uv run marvin
-
-# Or if installed globally
 marvin
 ```
 
 On first launch without a `MARV.md`, Marvin will ask you to pick a model from your Ollama instance.
+
+## Tools
+
+When using a model that supports function calling (e.g. qwen3, llama3.1+, mistral), Marvin can use tools to assist with your requests. The status bar shows `tools: ON` or `tools: OFF` depending on model support.
+
+Available tools:
+
+| Tool | Description |
+|---|---|
+| `web_search` | Search the web via DuckDuckGo — no API key needed |
+| `file_read` | Read the contents of a file |
+| `file_write` | Write or create a file (creates parent directories as needed) |
+| `directory_list` | List directory contents |
+| `file_find` | Find files matching a glob pattern (recursive) |
+
+The model decides when to use tools based on your request. Tool calls are shown in the terminal as they happen.
 
 ## Configuration
 
@@ -89,6 +102,7 @@ A persistent scratchpad for project context. Loaded at the start of every conver
 | Command | Description |
 |---|---|
 | `/help` | Show available commands |
+| `/about` | Version, license, and author info |
 | `/quit`, `/exit` | Exit Marvin |
 | `/clear` | Clear conversation history |
 | `/model` | List available models |
@@ -116,7 +130,8 @@ src/marvin/
 ├── config.py        # MARV.md / NOTES.md loading and parsing
 ├── render.py        # Markdown response rendering via Rich
 ├── status.py        # Bottom toolbar (model, tokens, context)
-└── commands.py      # Slash command dispatch
+├── commands.py      # Slash command dispatch
+└── tools.py         # Tool definitions and execution (search, files)
 ```
 
 ## License

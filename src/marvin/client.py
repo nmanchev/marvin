@@ -1,3 +1,5 @@
+import json
+
 import httpx
 from typing import Generator
 
@@ -26,6 +28,7 @@ class OllamaClient:
         messages: list[dict],
         options: dict | None = None,
         think: bool = False,
+        tools: list | None = None,
     ) -> Generator[dict, None, None]:
         payload = {"model": model, "messages": messages, "stream": True}
 
@@ -35,6 +38,9 @@ class OllamaClient:
         if think:
             payload["think"] = True
 
+        if tools:
+            payload["tools"] = tools
+
         try:
             with httpx.stream(
                 "POST",
@@ -42,13 +48,20 @@ class OllamaClient:
                 json=payload,
                 timeout=None,
             ) as resp:
-                resp.raise_for_status()
+                if resp.status_code != 200:
+                    body = resp.read().decode()
+                    try:
+                        msg = json.loads(body).get("error", body)
+                    except json.JSONDecodeError:
+                        msg = body
+                    raise OllamaError(msg)
                 for line in resp.iter_lines():
                     if line:
-                        import json
                         chunk = json.loads(line)
                         yield chunk
         except httpx.ConnectError:
             raise OllamaError("Cannot connect to Ollama. Is it running?")
+        except OllamaError:
+            raise
         except httpx.HTTPError as e:
             raise OllamaError(f"Ollama API error: {e}")

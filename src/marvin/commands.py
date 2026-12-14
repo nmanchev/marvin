@@ -84,6 +84,7 @@ def handle_command(cmd: str, args: str, context: dict) -> CommandResult:
     """Dispatch a slash command. Context contains app state references."""
     handlers = {
         "/help": _cmd_help,
+        "/about": _cmd_about,
         "/quit": _cmd_quit,
         "/exit": _cmd_quit,
         "/clear": _cmd_clear,
@@ -104,6 +105,7 @@ def handle_command(cmd: str, args: str, context: dict) -> CommandResult:
 def _cmd_help(args: str, ctx: dict) -> CommandResult:
     print_info("""Available commands:
   /help              Show this help
+  /about             Version, license, and author info
   /quit, /exit       Exit Marvin
   /clear             Clear conversation history
   /model             List available models
@@ -118,6 +120,15 @@ def _cmd_help(args: str, ctx: dict) -> CommandResult:
   /marv create <desc> Generate a persona from description
   /marv edit         Open MARV.md in $EDITOR, reload on close
   /marv reload       Reload MARV.md system prompt""")
+    return CommandResult()
+
+
+def _cmd_about(args: str, ctx: dict) -> CommandResult:
+    from marvin import __version__
+    print_info(f"""Marvin v{__version__}
+  Author:  Nikolay Manchev
+  License: GPL-3.0
+  Source:  https://github.com/nmanchev/marvin""")
     return CommandResult()
 
 
@@ -146,6 +157,8 @@ def _cmd_model(args: str, ctx: dict) -> CommandResult:
         # Switch model
         ctx["model"] = args.strip()
         ctx["status_bar"].model = ctx["model"]
+        ctx["tools_supported"] = True
+        ctx["status_bar"].tools = True
         save_marv_field("model", ctx["model"])
         print_success(f"Switched to model: {ctx['model']}")
     else:

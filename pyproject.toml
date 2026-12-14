@@ -8,6 +8,7 @@ dependencies = [
     "rich>=13.0",
     "prompt-toolkit>=3.0",
     "pyyaml>=6.0",
+    "ddgs>=8.1.1",
 ]
 
 [project.scripts]

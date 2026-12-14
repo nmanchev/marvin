@@ -6,29 +6,31 @@ from rich.markdown import Markdown
 console = Console()
 
 
-def stream_and_render(chunks) -> tuple[str, dict]:
+def stream_and_render(chunks) -> tuple[str, dict, list]:
     """Stream response chunks to terminal, then render final markdown.
 
     When thinking mode is active, Ollama sends thinking content in a separate
     field. We show a brief indicator but don't dump the thinking text.
 
-    Args:
-        chunks: iterator of Ollama response chunks
-
     Returns:
-        (full_text, final_chunk_metadata)
+        (full_text, final_chunk_metadata, tool_calls)
     """
     full_text = ""
     metadata = {}
+    tool_calls = []
     was_thinking = False
 
     for chunk in chunks:
         msg = chunk.get("message", {})
 
+        # Collect tool calls
+        if msg.get("tool_calls"):
+            tool_calls.extend(msg["tool_calls"])
+
         # Thinking content — just show a one-time indicator
         if msg.get("thinking"):
             if not was_thinking:
-                console.print("[dim]thinking...[/dim]", end="")
+                console.print("thinking...", style="dim", highlight=False, end="")
                 was_thinking = True
             continue
 
@@ -48,7 +50,7 @@ def stream_and_render(chunks) -> tuple[str, dict]:
 
     sys.stdout.write("\n")
 
-    return full_text, metadata
+    return full_text, metadata, tool_calls
 
 
 def render_markdown(text: str):
@@ -57,16 +59,16 @@ def render_markdown(text: str):
 
 
 def print_info(text: str):
-    console.print(f"[dim]{text}[/dim]")
+    console.print(text, style="dim", highlight=False)
 
 
 def print_warning(text: str):
-    console.print(f"[yellow]{text}[/yellow]")
+    console.print(text, style="yellow", highlight=False)
 
 
 def print_error(text: str):
-    console.print(f"[red]{text}[/red]")
+    console.print(text, style="red", highlight=False)
 
 
 def print_success(text: str):
-    console.print(f"[green]{text}[/green]")
+    console.print(text, style="green", highlight=False)
